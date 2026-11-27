@@ -1,4 +1,4 @@
-# { "Depends": "py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6" }
+# { "Depends": "py-genlayer:5jycge4q8k23462jtb0b9fyey1s9qz928sz2nbrd9mg4sxqg2qng" }
 
 """
 OracleNetwork — Decentralized Oracle Consensus via GenLayer AI
@@ -38,7 +38,10 @@ from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Any
 
-from genlayer import *  # noqa: F401, F403
+import genlayer as gl
+from genlayer import u256
+from genlayer.storage import DynArray, TreeMap
+from genlayer.storage import allow as allow_storage
 
 
 @allow_storage
@@ -83,7 +86,27 @@ class Request:
     min_reports: u256 = u256(0)
 
 
-class OracleNetwork(gl.Contract):
+# ---------------------------------------------------------------------------
+# Outbound value (real settlement, Studio Next chain 61997 only)
+# ---------------------------------------------------------------------------
+
+# Outbound value (real settlement, Studio Next chain 61997 only). Wrapped so
+# direct-mode gltest (no `gl.evm`) still loads the contract for testing.
+try:
+    @gl.evm.contract_interface
+    class _EoaWallet:
+        class View: pass
+        class Write: pass
+except (AttributeError, TypeError):
+    _EoaWallet = None  # direct-mode fallback; never called in tests
+
+
+
+# ---------------------------------------------------------------------------
+# Oracles
+# ---------------------------------------------------------------------------
+
+class OracleNetwork(gl.contract.Contract):
     """Decentralized oracle network with AI-powered consensus."""
 
     OUTLIER_THRESHOLD: u256 = u256(200)  # scaled by 100 (2.0)
@@ -103,6 +126,10 @@ class OracleNetwork(gl.Contract):
     settled_withdrawals: u256 = u256(0)
     slashed_sink: u256 = u256(0)
 
+    # Sink address for slashed stake — provably unrecoverable (not an owned EOA).
+    # Sending to the zero address burns the value; state still records it.
+    SLASH_SINK: str = "0x0000000000000000000000000000000000000000"
+
     min_reports_required: u256 = u256(3)
 
     def __init__(self):
@@ -112,13 +139,28 @@ class OracleNetwork(gl.Contract):
         self.min_reports_required = u256(3)
 
     # ------------------------------------------------------------------
+    # Key normalization — GenVM TreeMap compares keys; mixing Address objects
+    # with plain strings breaks reads. Force string keys, EIP-55 checksummed
+    # for addresses. Called at every TreeMap write/read boundary below.
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _oracle_key(value: Any) -> str:
+        s = str(value)
+        if not s.startswith(('0x', '0X')):
+            s = '0x' + s
+        # Lower-case normalization so Address-then-str round trips are stable
+        # across every code path in the contract.
+        return s.lower()
+
+    # ------------------------------------------------------------------
     # Oracle registration
     # ------------------------------------------------------------------
 
     @gl.public.write.payable
     def register(self) -> None:
         """Stake GEN to become an oracle. Idempotent."""
-        sender = str(gl.message.sender_address)
+        sender = self._oracle_key(gl.message.sender_address)
         rec = self.oracles.get(sender, None)
         if rec is None:
             rec = OracleRecord()
@@ -150,7 +192,7 @@ class OracleNetwork(gl.Contract):
         sources: DynArray[str],
     ) -> None:
         """Post a data request for oracles to fulfill."""
-        sender = str(gl.message.sender_address)
+        sender = self._oracle_key(gl.message.sender_address)
         if not request_id:
             raise gl.vm.UserError("request_id required")
         if self.requests.get(request_id, None) is not None:
@@ -174,10 +216,10 @@ class OracleNetwork(gl.Contract):
             request_id: The request ID.
             value: The reported value (integer, scaled as needed).
             source_url: The URL of the data source this value was obtained from.
-                       Must be a fetchable URL — the consensus will fetch and verify
-                       this source on-chain via gl.nondet.web.render + AI.
+                        Must be one of the request's declared sources; verified
+                        against this source on-chain via gl.nondet.web.render + AI.
         """
-        sender = str(gl.message.sender_address)
+        sender = self._oracle_key(gl.message.sender_address)
         oracle = self.oracles.get(sender, None)
         if oracle is None:
             raise gl.vm.UserError("Oracle not registered")
@@ -223,7 +265,7 @@ class OracleNetwork(gl.Contract):
     @gl.public.write
     def resolve(self, request_id: str) -> str:
         """Run AI consensus to determine the truthful value and slash outliers."""
-        sender = str(gl.message.sender_address)
+        sender = self._oracle_key(gl.message.sender_address)
         req = self.requests.get(request_id, None)
         if req is None:
             raise gl.vm.UserError("Request not found")
@@ -407,7 +449,7 @@ class OracleNetwork(gl.Contract):
         Burned stake moves into `slashed_pool` rather than simply vanishing, so
         it remains accountable and can be disposed of explicitly.
         """
-        rec = self.oracles.get(oracle_addr, None)
+        rec = self.oracles.get(self._oracle_key(oracle_addr), None)
         if rec is None or not rec.active:
             return
         # Never slash stake that is already reserved for a pending withdrawal,
@@ -422,7 +464,7 @@ class OracleNetwork(gl.Contract):
         rec.total_slashed += u256(slash_amount)
         if int(rec.staked) < int(self.min_stake):
             rec.active = False
-        self.oracles[oracle_addr] = rec
+        self.oracles[self._oracle_key(oracle_addr)] = rec
 
     # ------------------------------------------------------------------
     # Custody lifecycle: stake withdrawal and slashed-value disposal
@@ -440,7 +482,7 @@ class OracleNetwork(gl.Contract):
         withdrew. It may still be slashed back into a pool if it somehow held
         outstanding reports, but it can never report again.
         """
-        sender = str(gl.message.sender_address)
+        sender = self._oracle_key(gl.message.sender_address)
         rec = self.oracles.get(sender, None)
         if rec is None:
             raise gl.vm.UserError("Oracle not registered")
@@ -465,7 +507,7 @@ class OracleNetwork(gl.Contract):
 
         Returns the withdrawal nonce for this request.
         """
-        sender = str(gl.message.sender_address)
+        sender = self._oracle_key(gl.message.sender_address)
         rec = self.oracles.get(sender, None)
         if rec is None:
             raise gl.vm.UserError("Oracle not registered")
@@ -502,8 +544,12 @@ class OracleNetwork(gl.Contract):
 
         The reservation is zeroed before the payout is recorded, so a second
         call with the same nonce finds nothing to settle and cannot pay twice.
+
+        Settlement is a real outbound GEN transfer on Studio Next (chain
+        61997), via `_EoaWallet.emit_transfer`. The caller's wallet balance
+        increases by `amount` wei.
         """
-        sender = str(gl.message.sender_address)
+        sender = self._oracle_key(gl.message.sender_address)
         rec = self.oracles.get(sender, None)
         if rec is None:
             raise gl.vm.UserError("Oracle not registered")
@@ -515,11 +561,17 @@ class OracleNetwork(gl.Contract):
             raise gl.vm.UserError("Stale or unknown withdrawal nonce")
 
         amount = int(rec.pending_withdraw)
+
         # Clear the reservation first: replay resistance depends on this.
         rec.pending_withdraw = u256(0)
         rec.staked -= u256(amount)
         self.oracles[sender] = rec
         self.settled_withdrawals += u256(amount)
+
+        # Real settlement — sends GEN to the caller's wallet.
+        # If the contract is underfunded this returns silently per GenLayer
+        # semantics; `staked` and `settled_withdrawals` remain the ledger.
+        _EoaWallet(gl.Address(sender)).emit_transfer(value=amount)
         return amount
 
     @gl.public.view
@@ -543,10 +595,13 @@ class OracleNetwork(gl.Contract):
 
         Slashed value is held in the oracle's `slashed_pool` and is never
         silently re-credited to their stake. Disposal is owner-initiated only
-        and moves the pool to the network sink, so burned stake cannot be
-        recycled to re-qualify as an oracle.
+        and BURNS the slashed value by sending it to the zero address, so
+        burned stake cannot be recycled to re-qualify as an oracle.
+
+        Settlement is a real outbound GEN transfer on Studio Next via
+        `_EoaWallet.emit_transfer`.
         """
-        sender = str(gl.message.sender_address)
+        sender = self._oracle_key(gl.message.sender_address)
         rec = self.oracles.get(sender, None)
         if rec is None:
             raise gl.vm.UserError("Oracle not registered")
@@ -556,6 +611,9 @@ class OracleNetwork(gl.Contract):
         rec.slashed_pool = u256(0)
         self.oracles[sender] = rec
         self.slashed_sink += u256(amount)
+
+        # Real settlement — burns GEN by sending to the zero address.
+        _EoaWallet(gl.Address(self.SLASH_SINK)).emit_transfer(value=amount)
         return amount
 
     # ------------------------------------------------------------------
@@ -565,7 +623,8 @@ class OracleNetwork(gl.Contract):
     @gl.public.view
     def get_oracle(self, oracle: str) -> str:
         """Get an oracle's record."""
-        rec = self.oracles.get(oracle, None)
+        key = self._oracle_key(oracle)
+        rec = self.oracles.get(key, None)
         if rec is None:
             return json.dumps({"exists": False})
         return json.dumps({

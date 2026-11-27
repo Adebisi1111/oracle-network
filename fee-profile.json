@@ -1,0 +1,113 @@
+{
+  "network": "studio-next",
+  "chainId": 61997,
+  "version": 1,
+  "deploy": {
+    "leaderTimeunitsAllocation": "125",
+    "validatorTimeunitsAllocation": "250",
+    "executionBudgetPerRound": "25000000000000000",
+    "totalMessageFees": "0",
+    "rotationsPerRound": "1"
+  },
+  "write": {
+    "leaderTimeunitsAllocation": "100",
+    "validatorTimeunitsAllocation": "200",
+    "executionBudgetPerRound": "94630500000000",
+    "totalMessageFees": "0",
+    "rotations": [
+      "3"
+    ]
+  },
+  "methods": {
+    "register": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "0",
+      "rotations": [
+        "3"
+      ]
+    },
+    "request_withdraw": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "0",
+      "rotations": [
+        "3"
+      ]
+    },
+    "claim_withdraw": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "1000000000000000000",
+      "rotations": [
+        "3"
+      ]
+    },
+    "dispose_slashed": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "1000000000000000000",
+      "rotations": [
+        "3"
+      ]
+    },
+    "create_request": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "0",
+      "rotations": [
+        "3"
+      ]
+    },
+    "submit_report": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "0",
+      "rotations": [
+        "3"
+      ]
+    },
+    "resolve": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "0",
+      "rotations": [
+        "3"
+      ]
+    },
+    "slash_outliers": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "0",
+      "rotations": [
+        "3"
+      ]
+    },
+    "deactivate": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "0",
+      "rotations": [
+        "3"
+      ]
+    },
+    "activate": {
+      "leaderTimeunitsAllocation": "100",
+      "validatorTimeunitsAllocation": "200",
+      "executionBudgetPerRound": "94630500000000",
+      "totalMessageFees": "0",
+      "rotations": [
+        "3"
+      ]
+    }
+  }
+}
